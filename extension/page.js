@@ -9,24 +9,26 @@
   const MAX_CACHED = 5000;
   const views = new Map(); // post id -> view count
 
-  const remember = (id, count) => {
-    if (id === null || id === undefined || count === null || count === undefined) return;
+  const remember = (id, count, onlyIfMissing) => {
+    if (id === null || id === undefined) return;
+    if (!(typeof count === "number" || (typeof count === "string" && /^\d+$/.test(count)))) return;
     const n = Number(count);
-    if (!Number.isFinite(n)) return;
+    if (!Number.isInteger(n) || n < 0) return;
     const key = String(id);
+    if (onlyIfMissing && views.has(key)) return;
     views.delete(key);
     views.set(key, n);
     if (views.size > MAX_CACHED) views.delete(views.keys().next().value);
   };
 
-  const harvest = (node, depth) => {
+  const harvest = (node, depth, onlyIfMissing) => {
     if (!node || typeof node !== "object" || depth > 60) return;
-    if (Array.isArray(node)) { for (const x of node) harvest(x, depth + 1); return; }
+    if (Array.isArray(node)) { for (const x of node) harvest(x, depth + 1, onlyIfMissing); return; }
     const id = node.rest_id || node.id_str;
     const v = node.views || node.ext_views;
-    if (id && v) remember(id, v.count);
-    if (id) remember(id, node.view_count);
-    for (const k in node) { const x = node[k]; if (x && typeof x === "object") harvest(x, depth + 1); }
+    if (id && v) remember(id, v.count, onlyIfMissing);
+    if (id) remember(id, node.view_count, onlyIfMissing);
+    for (const k in node) { const x = node[k]; if (x && typeof x === "object") harvest(x, depth + 1, onlyIfMissing); }
   };
 
   // Only X's own API: api.x.com, or /i/api/ on x.com or twitter.com.
@@ -74,7 +76,8 @@
   };
 
   const harvestInitial = () => {
-    try { harvest(window.__INITIAL_DATA__, 0); harvest(window.__INITIAL_STATE__, 0); schedule(); } catch (_) {}
+    // Startup data is older than live responses: only fill gaps.
+    try { harvest(window.__INITIAL_DATA__, 0, true); harvest(window.__INITIAL_STATE__, 0, true); schedule(); } catch (_) {}
   };
 
   // Chromium builds keep the post on the DOM's React data; WebKit builds don't.
@@ -95,6 +98,11 @@
     const links = timed ? [timed] : [...article.querySelectorAll('a[href*="/status/"]')];
     for (const a of links) {
       const m = (a.getAttribute("href") || "").match(/\/status\/(\d+)\/?(?:[?#].*)?$/);
+      if (m) return m[1];
+    }
+    // A media post may only link its own photo or video.
+    for (const a of links) {
+      const m = (a.getAttribute("href") || "").match(/\/status\/(\d+)\/(?:photo|video)\/\d+/);
       if (m) return m[1];
     }
     return null;
@@ -139,18 +147,29 @@
 
   const draw = () => {
     for (const article of document.querySelectorAll("article")) {
-      const groups = article.querySelectorAll('[role="group"]');
-      const bar = groups[groups.length - 1]; // the post's own action bar comes last
+      // The post's action bar: the last group holding a Reply button (a quoted post has none).
+      const bars = [...article.querySelectorAll('[role="group"]')].filter((g) =>
+        g.querySelector('[data-testid="reply"], [aria-label$=". Reply"], [aria-label="Reply"]'));
+      const bar = bars[bars.length - 1];
       if (!bar) continue;
       const existing = bar.querySelector("[" + MARK + "]");
-      // X still shows views itself here (e.g. a post's own page): stay out of the way.
-      if (bar.querySelector('a[href$="/analytics"]:not([' + MARK + "])")) { if (existing) existing.remove(); continue; }
-
       const react = fromReact(article);
       const id = permalinkId(article) || (react && react.id);
-      if (id && react && react.id === id && !views.has(id)) remember(id, react.count);
-      const n = id ? views.get(id) : undefined;
-      if (n === undefined) { if (existing) existing.remove(); continue; }
+      if (!id) { if (existing) existing.remove(); continue; }
+      // X still shows this post's views itself (e.g. on its own page): stay out of the way.
+      if (article.querySelector('a[href*="/status/' + id + '/analytics"]:not([' + MARK + "])")) { if (existing) existing.remove(); continue; }
+
+      // Live API counts first; the React count only when the API gave none.
+      let n = views.get(id);
+      if (n === undefined && react && react.id === id) {
+        const c = Number(react.count);
+        if (react.count !== undefined && react.count !== null && Number.isInteger(c) && c >= 0) n = c;
+      }
+      if (n === undefined) {
+        // Evicted from the cache but still the same post: keep what's drawn.
+        if (existing && existing.getAttribute(MARK) !== id) existing.remove();
+        continue;
+      }
 
       if (existing && existing.getAttribute(MARK) === id) {
         if (existing.getAttribute("data-views-count") !== String(n)) setCount(existing, n);
