@@ -153,7 +153,8 @@
     // A count span to copy: Reply's, or Repost's or Like's when Reply has none.
     let leaf = null;
     for (const c of bar.querySelectorAll(COUNTED)) {
-      leaf = [...c.querySelectorAll("span")].find((x) => !x.children.length && x.textContent.trim());
+      const live = c.querySelector('[data-testid="app-text-transition-container"]') || c;
+      leaf = [...live.querySelectorAll("span")].find((x) => !x.children.length && x.textContent.trim());
       if (leaf) break;
     }
 
@@ -196,6 +197,7 @@
     count.setAttribute(COUNT, "");
 
     // X's hover: blue icon and text with a faint blue circle behind the icon. Resting color stays X's own.
+    if (!text.style.color) text.style.color = getComputedStyle(textSrc).color;
     const resting = text.style.color;
     const halo = svg && svg.previousElementSibling;
     a.addEventListener("mouseenter", () => { text.style.color = BLUE; if (halo) halo.style.backgroundColor = "rgba(29, 155, 240, 0.1)"; });
