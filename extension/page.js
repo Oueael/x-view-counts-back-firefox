@@ -6,6 +6,7 @@
   window.__viewsBack = true;
 
   const MARK = "data-views-back";
+  const COUNT = "data-views-back-count";
   const MAX_CACHED = 5000;
   const views = new Map(); // post id -> view count
 
@@ -117,32 +118,119 @@
   };
 
   const SVG = "http://www.w3.org/2000/svg";
-  const badge = (id, n) => {
-    const el = document.createElement("a");
-    el.setAttribute(MARK, id);
-    el.href = "/i/status/" + id + "/analytics";
-    el.style.cssText = "display:inline-flex;align-items:center;gap:4px;color:rgb(113,118,123);font-size:13px;" +
-      "text-decoration:none;font-family:TwitterChirp,-apple-system,system-ui,sans-serif;padding:0 4px;";
+  const ICON = "M8.75 21V3h2v18h-2zM18 21V8.5h2V21h-2zM4 21l.004-10h2L6 21H4zm9.248 0v-7h2v7h-2z";
+  const BLUE = "rgb(29, 155, 240)";
+  const REPLY = '[data-testid="reply"], [aria-label$=". Reply"], [aria-label="Reply"]';
+  const COUNTED = REPLY + ', [data-testid="retweet"], [data-testid="unretweet"], [aria-label$=". Repost"], [aria-label$=". Reposted"], ' +
+    '[data-testid="like"], [data-testid="unlike"], [aria-label$=". Like"], [aria-label$=". Liked"]';
+  const slotOf = (bar, el) => (el ? [...bar.children].find((c) => c.contains(el)) : null);
+  const strip = (root) => {
+    for (const e of [root, ...root.querySelectorAll("*")]) {
+      e.removeAttribute("data-testid");
+      e.removeAttribute("aria-label");
+      e.removeAttribute("aria-pressed");
+      e.removeAttribute("role");
+    }
+  };
+
+  // Copy X's own Reply button so the count gets X's font, color, size and spacing in any theme.
+  const badge = (bar, id, n) => {
+    const reply = bar.querySelector(REPLY);
+    const slot = slotOf(bar, reply);
+    const btn = reply && (reply.matches("button, [role=button]") ? reply : reply.querySelector("button, [role=button]"));
+    if (!slot || !btn) return plainBadge(id, n);
+    const color = getComputedStyle(btn.querySelector("svg") || btn).color;
+
+    // A count span to copy: Reply's, or Repost's or Like's when Reply has none.
+    let countSrc = null;
+    for (const c of bar.querySelectorAll(COUNTED)) {
+      const sp = [...c.querySelectorAll("span")].filter((x) => !x.children.length && x.textContent.trim()).pop();
+      if (sp) { countSrc = sp.closest('[data-testid="app-text-transition-container"]') || sp; break; }
+    }
+
+    const wrap = slot.cloneNode(false);
+    const a = document.createElement("a");
+    a.className = btn.className;
+    for (const k of btn.childNodes) a.appendChild(k.cloneNode(true));
+    wrap.appendChild(a);
+    const text = a.firstElementChild || a;
+    const iconBox = a.querySelector("svg")?.parentElement;
+    // Drop Reply's own count; keep only the icon box, then add ours.
+    if (text !== a) for (const c of [...text.children]) if (c !== iconBox && !c.contains(a.querySelector("svg"))) c.remove();
+    strip(wrap);
+    const svg = a.querySelector("svg");
+    if (svg) {
+      while (svg.firstChild) svg.removeChild(svg.firstChild);
+      const g = document.createElementNS(SVG, "g");
+      const path = document.createElementNS(SVG, "path");
+      path.setAttribute("d", ICON);
+      g.appendChild(path);
+      svg.appendChild(g);
+    }
+    let count;
+    if (countSrc) {
+      const box = document.createElement("div");
+      const srcBox = countSrc.parentElement;
+      if (srcBox && srcBox.tagName === "DIV") box.className = srcBox.className;
+      const c = countSrc.cloneNode(true);
+      strip(c);
+      box.appendChild(c);
+      text.appendChild(box);
+      count = [...c.querySelectorAll("span")].filter((x) => !x.children.length).pop() || c;
+    } else {
+      count = document.createElement("span");
+      count.style.cssText = "padding:0 12px 0 4px;font-size:13px;line-height:16px;";
+      text.appendChild(count);
+    }
+    count.setAttribute(COUNT, "");
+    text.style.color = color;
+
+    // X's hover: blue icon and text with a faint blue circle behind the icon.
+    const halo = svg && svg.previousElementSibling;
+    a.addEventListener("mouseenter", () => { text.style.color = BLUE; if (halo) halo.style.backgroundColor = "rgba(29, 155, 240, 0.1)"; });
+    a.addEventListener("mouseleave", () => { text.style.color = color; if (halo) halo.style.backgroundColor = ""; });
+    return finish(wrap, a, id, n);
+  };
+
+  // Fallback when X's buttons can't be copied.
+  const plainBadge = (id, n) => {
+    const wrap = document.createElement("div");
+    wrap.style.cssText = "display:flex;flex:1 1 0%;align-items:center;";
+    const a = document.createElement("a");
+    a.style.cssText = "display:inline-flex;align-items:center;color:rgb(113,118,123);font-size:13px;line-height:16px;" +
+      "text-decoration:none;font-family:TwitterChirp,-apple-system,system-ui,sans-serif;";
     const svg = document.createElementNS(SVG, "svg");
     svg.setAttribute("viewBox", "0 0 24 24");
-    svg.setAttribute("width", "18");
-    svg.setAttribute("height", "18");
+    svg.setAttribute("width", "18.75");
+    svg.setAttribute("height", "18.75");
     svg.setAttribute("fill", "currentColor");
     svg.setAttribute("aria-hidden", "true");
     const path = document.createElementNS(SVG, "path");
-    path.setAttribute("d", "M8.75 21V3h2v18h-2zM18 21V8.5h2V21h-2zM4 21l.004-10h2L6 21H4zm9.248 0v-7h2v7h-2z");
+    path.setAttribute("d", ICON);
     svg.appendChild(path);
-    el.appendChild(svg);
-    el.appendChild(document.createElement("span"));
-    el.addEventListener("click", (e) => e.stopPropagation());
-    setCount(el, n);
-    return el;
+    const count = document.createElement("span");
+    count.style.cssText = "padding:0 12px 0 4px;";
+    count.setAttribute(COUNT, "");
+    a.appendChild(svg);
+    a.appendChild(count);
+    wrap.appendChild(a);
+    return finish(wrap, a, id, n);
   };
-  const setCount = (el, n) => {
-    el.setAttribute("data-views-count", String(n));
-    el.title = n.toLocaleString() + " views";
-    el.setAttribute("aria-label", n.toLocaleString() + " views");
-    el.querySelector("span").textContent = fmt(n);
+
+  const finish = (wrap, a, id, n) => {
+    wrap.setAttribute(MARK, id);
+    a.href = "/i/status/" + id + "/analytics";
+    a.style.textDecoration = "none";
+    a.addEventListener("click", (e) => e.stopPropagation());
+    setCount(wrap, n);
+    return wrap;
+  };
+  const setCount = (wrap, n) => {
+    wrap.setAttribute("data-views-count", String(n));
+    const a = wrap.querySelector("a");
+    a.title = n.toLocaleString() + " views";
+    a.setAttribute("aria-label", n.toLocaleString() + " views. View post analytics");
+    wrap.querySelector("[" + COUNT + "]").textContent = fmt(n);
   };
 
   const draw = () => {
@@ -157,7 +245,8 @@
       const id = permalinkId(article) || (react && react.id);
       if (!id) { if (existing) existing.remove(); continue; }
       // X still shows this post's views itself (e.g. on its own page): stay out of the way.
-      if (article.querySelector('a[href*="/status/' + id + '/analytics"]:not([' + MARK + "])")) { if (existing) existing.remove(); continue; }
+      const native = [...article.querySelectorAll('a[href*="/status/' + id + '/analytics"]')].some((x) => !x.closest("[" + MARK + "]"));
+      if (native) { if (existing) existing.remove(); continue; }
 
       // Live API counts first; the React count only when the API gave none.
       let n = views.get(id);
@@ -171,18 +260,21 @@
         continue;
       }
 
-      if (existing && existing.getAttribute(MARK) === id) {
-        if (existing.getAttribute("data-views-count") !== String(n)) setCount(existing, n);
-        continue;
-      }
-      if (existing) existing.remove();
-
-      const el = badge(id, n);
       // Where X used to put it: before the Grok button, or before Bookmark.
       const anchor = bar.querySelector('[aria-label="Grok actions"], [aria-label="Explain this post"]') ||
         bar.querySelector('[data-testid="bookmark"], [data-testid="removeBookmark"], [aria-label^="Bookmark"]');
-      const slot = anchor ? [...bar.children].find((c) => c.contains(anchor)) : null;
-      if (slot) bar.insertBefore(el, slot); else bar.appendChild(el);
+      const slot = slotOf(bar, anchor);
+
+      let el = existing;
+      if (el && el.getAttribute(MARK) === id) {
+        if (el.getAttribute("data-views-count") !== String(n)) setCount(el, n);
+      } else {
+        if (el) el.remove();
+        el = badge(bar, id, n);
+      }
+      // X may add the Grok, Bookmark and Share buttons after our count: keep it in place.
+      if (slot) { if (el.nextElementSibling !== slot || el.parentElement !== bar) bar.insertBefore(el, slot); }
+      else if (el.parentElement !== bar) bar.appendChild(el);
     }
   };
 
