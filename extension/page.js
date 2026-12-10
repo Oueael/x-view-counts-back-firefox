@@ -7,6 +7,7 @@
 
   const MARK = "data-views-back";
   const COUNT = "data-views-back-count";
+  const PLAIN = "data-views-back-plain";
   const MAX_CACHED = 5000;
   const views = new Map(); // post id -> view count
 
@@ -134,29 +135,38 @@
   };
 
   // Copy X's own Reply button so the count gets X's font, color, size and spacing in any theme.
-  const badge = (bar, id, n) => {
+  // X's Reply button, if it has the layout we copy: button > text box > [icon box with svg, count box].
+  const template = (bar) => {
     const reply = bar.querySelector(REPLY);
     const slot = slotOf(bar, reply);
     const btn = reply && (reply.matches("button, [role=button]") ? reply : reply.querySelector("button, [role=button]"));
-    if (!slot || !btn) return plainBadge(id, n);
-    const color = getComputedStyle(btn.querySelector("svg") || btn).color;
+    const textSrc = btn && btn.firstElementChild;
+    if (!slot || !textSrc || textSrc.tagName.toLowerCase() === "svg" || !textSrc.querySelector("svg")) return null;
+    return { slot, btn, textSrc };
+  };
+
+  const badge = (bar, id, n) => {
+    const t = template(bar);
+    if (!t) return plainBadge(id, n);
+    const { slot, btn, textSrc } = t;
 
     // A count span to copy: Reply's, or Repost's or Like's when Reply has none.
-    let countSrc = null;
+    let leaf = null;
     for (const c of bar.querySelectorAll(COUNTED)) {
-      const sp = [...c.querySelectorAll("span")].filter((x) => !x.children.length && x.textContent.trim()).pop();
-      if (sp) { countSrc = sp.closest('[data-testid="app-text-transition-container"]') || sp; break; }
+      leaf = [...c.querySelectorAll("span")].find((x) => !x.children.length && x.textContent.trim());
+      if (leaf) break;
     }
 
-    const wrap = slot.cloneNode(false);
+    // A bare button as the slot would nest our link in a button: use a plain flex box instead.
+    const wrap = slot === btn ? document.createElement("div") : slot.cloneNode(false);
+    if (slot === btn) wrap.style.cssText = "display:flex;flex:1 1 0%;align-items:center;";
     const a = document.createElement("a");
     a.className = btn.className;
     for (const k of btn.childNodes) a.appendChild(k.cloneNode(true));
     wrap.appendChild(a);
-    const text = a.firstElementChild || a;
-    const iconBox = a.querySelector("svg")?.parentElement;
+    const text = a.firstElementChild;
     // Drop Reply's own count; keep only the icon box, then add ours.
-    if (text !== a) for (const c of [...text.children]) if (c !== iconBox && !c.contains(a.querySelector("svg"))) c.remove();
+    for (const c of [...text.children]) if (!c.querySelector("svg") && c.tagName.toLowerCase() !== "svg") c.remove();
     strip(wrap);
     const svg = a.querySelector("svg");
     if (svg) {
@@ -167,28 +177,29 @@
       g.appendChild(path);
       svg.appendChild(g);
     }
+    // One static copy of a count's styled spans (X's live copy may hold two values mid-animation).
     let count;
-    if (countSrc) {
+    if (leaf) {
+      const styled = leaf.parentElement && leaf.parentElement.tagName === "SPAN" ? leaf.parentElement.cloneNode(false) : null;
+      count = leaf.cloneNode(false);
       const box = document.createElement("div");
-      const srcBox = countSrc.parentElement;
-      if (srcBox && srcBox.tagName === "DIV") box.className = srcBox.className;
-      const c = countSrc.cloneNode(true);
-      strip(c);
-      box.appendChild(c);
+      const srcBox = leaf.closest("div");
+      if (srcBox && !srcBox.querySelector("svg")) box.className = srcBox.className;
+      if (styled) { styled.appendChild(count); box.appendChild(styled); } else box.appendChild(count);
+      strip(box);
       text.appendChild(box);
-      count = [...c.querySelectorAll("span")].filter((x) => !x.children.length).pop() || c;
     } else {
       count = document.createElement("span");
-      count.style.cssText = "padding:0 12px 0 4px;font-size:13px;line-height:16px;";
+      count.style.cssText = "padding-inline:4px 12px;font-size:13px;line-height:16px;";
       text.appendChild(count);
     }
     count.setAttribute(COUNT, "");
-    text.style.color = color;
 
-    // X's hover: blue icon and text with a faint blue circle behind the icon.
+    // X's hover: blue icon and text with a faint blue circle behind the icon. Resting color stays X's own.
+    const resting = text.style.color;
     const halo = svg && svg.previousElementSibling;
     a.addEventListener("mouseenter", () => { text.style.color = BLUE; if (halo) halo.style.backgroundColor = "rgba(29, 155, 240, 0.1)"; });
-    a.addEventListener("mouseleave", () => { text.style.color = color; if (halo) halo.style.backgroundColor = ""; });
+    a.addEventListener("mouseleave", () => { text.style.color = resting; if (halo) halo.style.backgroundColor = ""; });
     return finish(wrap, a, id, n);
   };
 
@@ -196,6 +207,7 @@
   const plainBadge = (id, n) => {
     const wrap = document.createElement("div");
     wrap.style.cssText = "display:flex;flex:1 1 0%;align-items:center;";
+    wrap.setAttribute(PLAIN, "");
     const a = document.createElement("a");
     a.style.cssText = "display:inline-flex;align-items:center;color:rgb(113,118,123);font-size:13px;line-height:16px;" +
       "text-decoration:none;font-family:TwitterChirp,-apple-system,system-ui,sans-serif;";
@@ -209,7 +221,7 @@
     path.setAttribute("d", ICON);
     svg.appendChild(path);
     const count = document.createElement("span");
-    count.style.cssText = "padding:0 12px 0 4px;";
+    count.style.cssText = "padding-inline:4px 12px;";
     count.setAttribute(COUNT, "");
     a.appendChild(svg);
     a.appendChild(count);
@@ -237,7 +249,7 @@
     for (const article of document.querySelectorAll("article")) {
       // The post's action bar: the last group holding a Reply button (a quoted post has none).
       const bars = [...article.querySelectorAll('[role="group"]')].filter((g) =>
-        g.querySelector('[data-testid="reply"], [aria-label$=". Reply"], [aria-label="Reply"]'));
+        g.querySelector(REPLY));
       const bar = bars[bars.length - 1];
       if (!bar) continue;
       const existing = bar.querySelector("[" + MARK + "]");
@@ -266,6 +278,8 @@
       const slot = slotOf(bar, anchor);
 
       let el = existing;
+      // Built before X's Reply button was ready: rebuild it as a copy of X's style.
+      if (el && el.hasAttribute(PLAIN) && template(bar)) { el.remove(); el = null; }
       if (el && el.getAttribute(MARK) === id) {
         if (el.getAttribute("data-views-count") !== String(n)) setCount(el, n);
       } else {
