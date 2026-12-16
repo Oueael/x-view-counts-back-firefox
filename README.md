@@ -2,7 +2,7 @@
 
 In December 2026, X started hiding the view count under posts in the feed and search, and put a Grok button in its place. The count is still there on a post's own page, and X still sends it to your browser with every post. This extension puts it back where it was.
 
-![Before and after](docs/before-after.png)
+<img src="docs/before-after.png" alt="Before and after" width="598">
 
 - Shows the view count with the usual chart icon, before the Grok button
 - Click it to open the post's analytics, like before

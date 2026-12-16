@@ -187,7 +187,14 @@
       const box = document.createElement("div");
       const srcBox = leaf.closest("div");
       if (srcBox && !srcBox.querySelector("svg")) box.className = srcBox.className;
-      if (styled) { styled.appendChild(count); box.appendChild(styled); } else box.appendChild(count);
+      if (styled) {
+        // X wraps each count in a 20px-tall span on its own compositing layer; without it ours sits 1px high and renders thinner.
+        const line = document.createElement("span");
+        line.style.transform = "translate3d(0,0,0)";
+        styled.appendChild(count);
+        line.appendChild(styled);
+        box.appendChild(line);
+      } else box.appendChild(count);
       strip(box);
       text.appendChild(box);
     } else {
