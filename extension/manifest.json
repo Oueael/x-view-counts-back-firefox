@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "X View Counts Back",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Puts the view count back under every post on x.com.",
   "icons": { "128": "icon128.png" },
   "content_scripts": [
