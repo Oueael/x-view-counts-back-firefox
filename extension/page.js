@@ -131,6 +131,7 @@
       e.removeAttribute("aria-label");
       e.removeAttribute("aria-pressed");
       e.removeAttribute("role");
+      e.removeAttribute("data-engagement-action");
     }
   };
 
@@ -249,17 +250,19 @@
 
   const draw = () => {
     for (const article of document.querySelectorAll("article")) {
-      // The post's action bar: the last group holding a Reply button (a quoted post has none).
-      const bars = [...article.querySelectorAll('[role="group"]')].filter((g) =>
-        g.querySelector(REPLY));
-      const bar = bars[bars.length - 1];
+      // The post's action bar: the row holding its last Reply button (a quoted post has none).
+      // X's newer layout drops role="group" when a post has no engagement and no views.
+      const reply = [...article.querySelectorAll(REPLY)].pop();
+      const bar = reply && (reply.closest("[data-engagement-action]")?.parentElement || reply.closest('[role="group"]'));
       if (!bar) continue;
       const existing = bar.querySelector("[" + MARK + "]");
       const react = fromReact(article);
       const id = permalinkId(article) || (react && react.id);
       if (!id) { if (existing) existing.remove(); continue; }
       // X still shows this post's views itself (e.g. on its own page): stay out of the way.
-      const native = [...article.querySelectorAll('a[href*="/status/' + id + '/analytics"]')].some((x) => !x.closest("[" + MARK + "]"));
+      // The newer layout draws it as a bar-chart button in the action bar.
+      const native = [...article.querySelectorAll('a[href*="/status/' + id + '/analytics"]'), ...bar.querySelectorAll('use[href="#icon-bar-chart"]')]
+        .some((x) => !x.closest("[" + MARK + "]"));
       if (native) { if (existing) existing.remove(); continue; }
 
       // Live API counts first; the React count only when the API gave none.
@@ -276,7 +279,7 @@
 
       // Where X used to put it: before the Grok button, or before Bookmark.
       const anchor = bar.querySelector('[aria-label="Grok actions"], [aria-label="Explain this post"]') ||
-        bar.querySelector('[data-testid="bookmark"], [data-testid="removeBookmark"], [aria-label^="Bookmark"]');
+        bar.querySelector('[data-testid="bookmark"], [data-testid="removeBookmark"], [aria-label^="Bookmark"], [data-engagement-action="bookmark"]');
       const slot = slotOf(bar, anchor);
 
       let el = existing;
