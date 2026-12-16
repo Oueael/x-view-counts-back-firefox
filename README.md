@@ -1,4 +1,4 @@
-# X View Counts Back
+# X View Counts Back FIREFOX ONLY.
 
 In December 2026, X started hiding the view count under posts in the feed and search, and put a Grok button in its place. The count is still available in the data X sends to your browser. This extension puts the count back in the post action bar.
 
@@ -10,18 +10,6 @@ In December 2026, X started hiding the view count under posts in the feed and se
 - Makes no network requests of its own. Nothing leaves your browser.
 
 ## Installation
-
-### Chrome, Edge, Brave, and other Chromium browsers
-
-1. Download the project ZIP from the repository and extract it. If you downloaded a ZIP from GitHub, use **Code → Download ZIP**, then extract the archive.
-2. Open the browser's extensions page:
-   - Chrome: `chrome://extensions`
-   - Edge: `edge://extensions`
-   - Brave: `brave://extensions`
-3. Turn on **Developer mode**.
-4. Click **Load unpacked**.
-5. Select the extracted `extension` folder. Select the folder itself, not an individual JavaScript file.
-6. Open or reload `https://x.com/` (or `https://twitter.com/`).
 
 ### Firefox (temporary installation)
 
